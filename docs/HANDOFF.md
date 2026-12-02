@@ -26,7 +26,7 @@ npm run setup
 ```
 
 ```bash
-pip install pillow numpy scipy shapely laspy lazrs
+pip install pillow numpy scipy shapely laspy lazrs pyarrow
 ```
 
 Headless rendering uses Playwright's Chromium with software WebGL. `render.mjs` and
@@ -103,28 +103,10 @@ and landmarks are plain boxes. The local coordinate constants in the `model/` sc
 
 ## Pipeline 3: Cranberry Township (drawn from our own 3D model)
 
-Settings are in `cranberry/area.json` (test area, 520 m half-size, 15 cm per pixel) and
-`cranberry/ortho.json` (straight-down photo render).
-
-| Step | Command |
-|---|---|
-| Map data | Download `api.openstreetmap.org/api/0.6/map?bbox=<west,south,east,north>` into `cranberry/data/map.osm` |
-| LiDAR | `BBOX=<west,south,east,north> LIDAR_OUT=cranberry/lidar/nodes python3 model/fetch_lidar.py PA_WesternPA_2_2019 10` |
-| Aerial photo | `CONFIG=cranberry/ortho.json OUTDIR=cranberry/ortho node render.mjs tiles` |
-| Scene | `python3 suburb/build_scene.py cranberry` |
-| Render tiles | `node suburb/render_tiles.mjs cranberry 1,1` → `cranberry/out_model/render/` |
-| Draw | Nano Banana 2.1 with a Pittsburgh tile as the style reference |
-
-Things to know:
-
-- The test bounding box was -80.110861, 40.680277, -80.097139, 40.690723.
-- The draw step was run by pointing `draw_gemini`'s module paths at the Cranberry folders from a
-  short inline script. `draw_gemini.py` needs proper `--render-dir` style options before a real run.
-- Only tile `1,1` was drawn. `cranberry/config.json` is the earlier flat-imagery test and is kept
-  for comparison.
-- Power lines and sign gantries show up as spikes in the canopy layer. Buildings missing from the
-  map stay as soft LiDAR bumps. Residential footprint coverage has not been checked.
-- The photo render is the slow step: 16 photo tiles for the test area; about 800 for the township.
+Moved to its own document: [docs/CRANBERRY.md](CRANBERRY.md). It runs the whole township in
+resumable chunks with `python3 suburb/run.py cranberry ...`, takes footprints and the boundary from
+Overture Maps, and stitches straight into a deep-zoom pyramid for `site/cranberry/`.
+`cranberry/config.json` is the earlier flat-imagery test and is kept for comparison.
 
 ## Measured costs and model comparison
 
@@ -148,8 +130,7 @@ but no batch job has been run, so the discount is unverified. Sample outputs are
 
 ## Suggested next steps
 
-1. Wire `stitch.py` and `draw_gemini.py` to configurable input and output folders.
-2. Write a grid generator for an arbitrary area that skips all-water tiles.
-3. Add batch submission and resumable runs, storing tiles durably as they finish.
-4. Build the Cranberry commercial core (about 40 tiles) as the first real page.
-5. Fix river colour for Pittsburgh, then draw downtown outward from the Point.
+1. Run Cranberry Phase 1 (`docs/CRANBERRY.md`); it needs the Google and Gemini keys.
+2. Wire `stitch.py` to configurable folders, or move Pittsburgh onto `suburb/pyramid.py`.
+3. Reuse the Cranberry grid and runner ideas for Pittsburgh, adding all-water tile skipping.
+4. Fix river colour for Pittsburgh, then draw downtown outward from the Point.

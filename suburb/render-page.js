@@ -15,10 +15,11 @@ window.initScene = async function () {
 	scene = new THREE.Scene();
 	camera = new THREE.OrthographicCamera( - 1, 1, 1, - 1, 100, 8000 );
 
-	const photo = await new THREE.TextureLoader().loadAsync( '/ortho.jpg' );
+	const photo = await new THREE.TextureLoader().loadAsync( '/photo.jpg' );
 	photo.colorSpace = THREE.SRGBColorSpace;
 	photo.anisotropy = renderer.capabilities.getMaxAnisotropy();
-	const uvOf = ( x, y ) => [ ( x + S.orthoHalf ) / ( 2 * S.orthoHalf ), ( y + S.orthoHalf ) / ( 2 * S.orthoHalf ) ];
+	const [ px0, py0, px1, py1 ] = S.photo;
+	const uvOf = ( x, y ) => [ ( x - px0 ) / ( px1 - px0 ), ( y - py0 ) / ( py1 - py0 ) ];
 
 	// Soft, mostly even light: the photo already carries its own shading, this only brings out relief.
 	scene.add( new THREE.HemisphereLight( 0xffffff, 0xd8d8d8, 2.3 ) );
@@ -26,21 +27,21 @@ window.initScene = async function () {
 	sun.position.set( - 0.5, - 0.6, 1 );
 	scene.add( sun );
 
-	// Terrain: ground plus tree canopy, one vertex per metre.
-	const n = S.n, bin = atob( S.z ), pos = new Float32Array( n * n * 3 ), uv = new Float32Array( n * n * 2 );
-	for ( let j = 0; j < n; j ++ ) for ( let i = 0; i < n; i ++ ) {
+	// Terrain: ground plus tree canopy, one vertex per metre, heights in 5 cm steps above zOffset.
+	const nx = S.w, ny = S.h, bin = atob( S.z ), pos = new Float32Array( nx * ny * 3 ), uv = new Float32Array( nx * ny * 2 );
+	for ( let j = 0; j < ny; j ++ ) for ( let i = 0; i < nx; i ++ ) {
 
-		const k = j * n + i, x = i + 0.5 - S.half, y = j + 0.5 - S.half;
+		const k = j * nx + i, x = i + 0.5 - nx / 2, y = j + 0.5 - ny / 2;
 		pos[ k * 3 ] = x; pos[ k * 3 + 1 ] = y;
-		pos[ k * 3 + 2 ] = ( bin.charCodeAt( 2 * k ) | ( bin.charCodeAt( 2 * k + 1 ) << 8 ) ) / 20;
+		pos[ k * 3 + 2 ] = S.zOffset + ( bin.charCodeAt( 2 * k ) | ( bin.charCodeAt( 2 * k + 1 ) << 8 ) ) / 20;
 		const t = uvOf( x, y ); uv[ k * 2 ] = t[ 0 ]; uv[ k * 2 + 1 ] = t[ 1 ];
 
 	}
-	const idx = new Uint32Array( ( n - 1 ) * ( n - 1 ) * 6 );
+	const idx = new Uint32Array( ( nx - 1 ) * ( ny - 1 ) * 6 );
 	let q = 0;
-	for ( let j = 0; j < n - 1; j ++ ) for ( let i = 0; i < n - 1; i ++ ) {
+	for ( let j = 0; j < ny - 1; j ++ ) for ( let i = 0; i < nx - 1; i ++ ) {
 
-		const a = j * n + i, b = a + 1, c = a + n, d = c + 1;
+		const a = j * nx + i, b = a + 1, c = a + nx, d = c + 1;
 		idx[ q ++ ] = a; idx[ q ++ ] = b; idx[ q ++ ] = d; idx[ q ++ ] = a; idx[ q ++ ] = d; idx[ q ++ ] = c;
 
 	}

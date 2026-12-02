@@ -1,7 +1,22 @@
 {
-  "name": "cranberry-test",
-  "origin": { "lat": 40.6855, "lon": -80.1040 },
-  "halfSize": 520,
+  "name": "cranberry",
+  "title": "Cranberry Township",
+  "origin": { "lat": 40.7095, "lon": -80.1042 },
+  "zDatum": 340,
+  "geoidHeight": -33,
+  "elevation": { "min": 290, "max": 460 },
   "view": { "azimuthDeg": 70, "pitchDeg": 45 },
-  "metersPerPx": 0.15, "renderPx": 2048, "overlapPx": 256, "grid": { "cols": 3, "rows": 3 }
+  "metersPerPx": 0.15, "renderPx": 2048, "overlapPx": 256,
+  "chunk": { "cols": 2, "rows": 2 },
+  "ortho": { "metersPerPx": 0.13, "renderPx": 2048, "maxTexturePx": 8192 },
+  "boundary": { "overture": { "subtype": "locality", "name": "Cranberry", "region": "US-PA" } },
+  "regions": {
+    "core": { "lat": 40.6855, "lon": -80.1040, "halfSize": 1000, "note": "Phase 1: commercial core around Routes 19 and 228" },
+    "test": { "lat": 40.6855, "lon": -80.1040, "halfSize": 300, "note": "a few tiles at the original test spot" },
+    "residential": { "lat": 40.7160, "lon": -80.1180, "halfSize": 300, "note": "housing west of Route 19, for checking footprint coverage" }
+  },
+  "lidar": { "survey": "PA_WesternPA_2_2019", "depth": 11 },
+  "overture": { "release": "2026-11-18.0" },
+  "scene": { "clutterOpeningM": 3, "lidarFootprints": true },
+  "draw": { "model": "gemini-nano-banana-2.1", "size": "4K", "styleRef": "docs/samples/point_nano-banana-2.1.jpg" }
 }

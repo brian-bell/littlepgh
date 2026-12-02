@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Little Cranberry</title>
+<meta name="description" content="An illustrated miniature map of Cranberry Township, Pennsylvania.">
+<style>
+  :root { --bg: #e9e4d8; --ink: #23262b; --panel: rgba(255, 253, 247, .92); --line: rgba(35, 38, 43, .18); }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); font: 15px/1.4 system-ui, sans-serif; }
+  #map { position: fixed; inset: 0; }
+  .panel { position: fixed; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; backdrop-filter: blur(6px); }
+  #title { top: 16px; left: 16px; padding: 10px 14px; }
+  #title h1 { margin: 0; font-size: 18px; letter-spacing: .01em; }
+  #title p { margin: 2px 0 0; font-size: 12px; opacity: .7; }
+  #title a { color: inherit; }
+  #controls { left: 16px; bottom: 16px; padding: 10px 14px; display: flex; gap: 12px; align-items: center; }
+  #controls label { font-size: 13px; white-space: nowrap; }
+  #mix { width: min(46vw, 220px); }
+  #credit { right: 16px; bottom: 16px; padding: 6px 10px; font-size: 11px; opacity: .85; }
+  #empty { position: fixed; inset: 0; display: none; place-items: center; text-align: center; padding: 24px; }
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div id="empty"><p>No tiles yet. Run <code>python3 suburb/run.py cranberry stitch</code> first.</p></div>
+<div id="title" class="panel"><h1>Cranberry Township</h1><p><a href="../">Little PGH</a> · drawn from our own 3D model</p></div>
+<div id="controls" class="panel">
+  <label for="mix">3D render</label>
+  <input id="mix" type="range" min="0" max="100" value="100" aria-label="Blend between the 3D render and the drawing">
+  <label for="mix">Drawn</label>
+</div>
+<div id="credit" class="panel">Aerial imagery ©Google · Buildings © OpenStreetMap contributors, Overture Maps, Microsoft · Elevation: USGS 3DEP</div>
+<script src="../openseadragon.min.js"></script>
+<script>
+(async function () {
+  const has = async name => (await fetch('tiles/' + name + '.dzi', { method: 'HEAD' }).catch(() => ({ ok: false }))).ok;
+  const [render, drawn] = await Promise.all([has('render'), has('drawn')]);
+  if (!render && !drawn) { document.getElementById('empty').style.display = 'grid'; return; }
+  const sources = [];
+  if (render) sources.push('tiles/render.dzi');
+  if (drawn) sources.push('tiles/drawn.dzi');
+  const viewer = OpenSeadragon({
+    id: 'map', tileSources: sources, collectionMode: false, showNavigationControl: false,
+    maxZoomPixelRatio: 2, visibilityRatio: 0.6, animationTime: 0.6, gestureSettingsMouse: { clickToZoom: false },
+  });
+  const mix = document.getElementById('mix');
+  if (!(render && drawn)) { document.getElementById('controls').style.display = 'none'; return; }
+  const apply = () => { const top = viewer.world.getItemAt(1); if (top) top.setOpacity(mix.value / 100); };
+  viewer.addHandler('open', apply);
+  mix.addEventListener('input', apply);
+})();
+</script>
+</body>
+</html>

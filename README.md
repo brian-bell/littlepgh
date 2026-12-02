@@ -4,7 +4,7 @@ LittlePGH is an illustrated, explorable map of Pittsburgh in the spirit of [smal
 
 ## Status
 
-Experimental pipelines, nothing deployed yet. See [docs/HANDOFF.md](docs/HANDOFF.md) for what exists and how to run it, and the open issues for the plans.
+Experimental pipelines, nothing deployed yet. See [docs/HANDOFF.md](docs/HANDOFF.md) for what exists and how to run it, [docs/CRANBERRY.md](docs/CRANBERRY.md) for the Cranberry Township pipeline, and the open issues for the plans.
 
 ## API keys
 

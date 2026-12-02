@@ -1,6 +1,9 @@
 // Renders the tile grid from Google's Photorealistic 3D Tiles.
 //   node render.mjs overview        one low-res image of the whole grid area (cheap placement check)
 //   node render.mjs tiles [r,c ...] the 2048px colour + depth tiles (all, or the listed row,col pairs)
+//   node render.mjs list <jobs.json> tiles at explicit screen positions: [{ "out": "<png path>", "sx": m, "sy": m }]
+//                                   Existing files are skipped and a tile is only saved once every
+//                                   3D tile it needs has loaded, so an interrupted run can be repeated.
 // Auth: set GOOGLE_MAPS_API_KEY, or leave it unset when a network proxy injects X-Goog-Api-Key.
 import { createRequire } from 'node:module';
 const { chromium } = createRequire( import.meta.url )( 'playwright' );
@@ -88,6 +91,23 @@ if ( mode === 'overview' ) {
 	report( 'overview', out );
 	save( out.color, path.join( ROOT, OUTDIR, 'overview.png' ) );
 	fs.writeFileSync( path.join( ROOT, OUTDIR, 'overview.json' ), JSON.stringify( { margin, px, totalW, totalH, metersPerPx } ) );
+
+} else if ( mode === 'list' ) {
+
+	const jobs = JSON.parse( fs.readFileSync( rest[ 0 ], 'utf8' ) ).filter( j => ! fs.existsSync( j.out ) );
+	let unsettled = 0;
+	for ( const [ n, j ] of jobs.entries() ) {
+
+		const out = await page.evaluate( a => window.renderView( a ), {
+			sx: j.sx, sy: j.sy, widthM: renderPx * metersPerPx, heightM: renderPx * metersPerPx, pxW: renderPx, pxH: renderPx,
+		} );
+		report( `${ n + 1 }/${ jobs.length } ${ path.basename( j.out ) }`, out );
+		if ( ! out.settled ) { unsettled ++; continue; }
+		save( out.color, j.out + '.part' );
+		fs.renameSync( j.out + '.part', j.out );
+
+	}
+	if ( unsettled ) { console.error( `${ unsettled } tiles did not finish loading; run again to retry them` ); process.exitCode = 3; }
 
 } else {
 

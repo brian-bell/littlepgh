@@ -1,129 +1,280 @@
-"""Build a textured 3D scene for an area that has no photogrammetric 3D model.
+"""Build one chunk's textured 3D scene, for an area with no photogrammetric 3D model.
 
-  python3 suburb/build_scene.py <area folder>      e.g. cranberry
+  python3 suburb/build_scene.py <area folder> <chunk>        e.g. cranberry 7_9
 
-Inputs in the area folder:
-  area.json            origin, half size, view and tile settings
-  data/map.osm         OpenStreetMap extract (building footprints)
-  lidar/nodes/*.laz    USGS LiDAR points
-  ortho/render/r_c.png straight-down aerial photo tiles (render.mjs with ortho.json)
-Outputs:
-  ortho.jpg            the aerial photo as one image, used as the texture for ground and roofs
-  scene.json           terrain (ground plus tree canopy), buildings with measured heights
-Everything is in local metres: x east, y north from the origin; z above the lowest ground.
+Inputs (see suburb/run.py, which produces them):
+  grid.json                      the chunk's rectangle in the map frame and its photo tiles
+  data/buildings.geojson         Overture footprints (OpenStreetMap plus machine-learned)
+  lidar/nodes/*.laz              USGS LiDAR nodes, listed per chunk in chunks/<id>/lidar.json
+  ortho/<i>_<j>.png              straight-down photo tiles
+Outputs in chunks/<id>/:
+  photo.jpg      the aerial photo cropped to the chunk, the texture for ground and roofs
+  scene.json     terrain (ground plus tree canopy) and buildings with measured heights
+  coverage.png   blue: mapped footprints; red: buildings found in the LiDAR with no footprint;
+                 green: canopy kept; magenta: thin clutter (wires, gantries, poles) removed
+  stats.json     counts, including how much of the LiDAR's building area the footprints cover
+
+Coordinates are the chunk frame: x across the picture, y away from the viewer, both in metres
+from the chunk centre; z in metres above the area's datum (zDatum), so chunks line up.
 """
-import base64, glob, json, math, sys
-import xml.etree.ElementTree as ET
-from pathlib import Path
-import numpy as np
+import base64, json, math, os, sys, time
+
 import laspy
+import numpy as np
 import shapely
-from scipy import ndimage
-from shapely.geometry import Polygon
-from shapely.ops import unary_union
-from shapely import make_valid
 from PIL import Image
+from scipy import ndimage
+from shapely.geometry import Polygon, shape
+from shapely import make_valid
+
+sys.path.insert(0, os.path.dirname(__file__))
+from geo import Frame, load_area, load_grid
 
 Image.MAX_IMAGE_PIXELS = None
-AREA = Path(sys.argv[1]).resolve()
-A = json.loads((AREA / "area.json").read_text())
-ORTHO = json.loads((AREA / "ortho.json").read_text())
-LAT0, LON0, HALF = A["origin"]["lat"], A["origin"]["lon"], A["halfSize"]
-phi = math.radians(LAT0)
-KY = 111132.92 - 559.82 * math.cos(2 * phi) + 1.175 * math.cos(4 * phi)      # metres per degree of latitude
-KX = 111412.84 * math.cos(phi) - 93.5 * math.cos(3 * phi)                     # metres per degree of longitude
-R = 6378137.0
-N = 2 * HALF                                                                    # 1 m grid, N x N cells
+SKIP_CLASSES = (7, 13, 14, 18)        # noise, wire guard, wire conductor, high noise
 
-# ---- aerial photo mosaic ----------------------------------------------------------------------
-g, px = ORTHO["grid"], ORTHO["renderPx"]
-mosaic = Image.new("RGB", (g["cols"] * px, g["rows"] * px))
-for r in range(g["rows"]):
-    for c in range(g["cols"]):
-        mosaic.paste(Image.open(AREA / "ortho" / "render" / f"{r}_{c}.png").convert("RGB"), (c * px, r * px))
-mosaic.save(AREA / "ortho.jpg", quality=92)
-ortho_half = g["cols"] * px * ORTHO["metersPerPx"] / 2
 
-# ---- LiDAR grids ------------------------------------------------------------------------------
-gsum = np.zeros((N, N)); gn = np.zeros((N, N), dtype=np.int32); surf = np.full((N, N), -np.inf)
-multi = np.zeros((N, N), dtype=np.int32); total = np.zeros((N, N), dtype=np.int32)
-for f in sorted(glob.glob(str(AREA / "lidar" / "nodes" / "*.laz"))):
-    las = laspy.read(f)
-    lon = np.degrees(np.asarray(las.x) / R)
-    lat = np.degrees(2 * np.arctan(np.exp(np.asarray(las.y) / R)) - math.pi / 2)
-    ix = ((lon - LON0) * KX + HALF).astype(np.int64); iy = ((lat - LAT0) * KY + HALF).astype(np.int64)
-    z = np.asarray(las.z, dtype=np.float64); c = np.asarray(las.classification)
-    ok = (ix >= 0) & (ix < N) & (iy >= 0) & (iy < N) & (c != 7) & (c != 18)
-    ix, iy, z, c = ix[ok], iy[ok], z[ok], c[ok]
-    nret = np.asarray(las.number_of_returns)[ok]
-    gr = c == 2
-    np.add.at(gsum, (iy[gr], ix[gr]), z[gr]); np.add.at(gn, (iy[gr], ix[gr]), 1)
-    np.maximum.at(surf, (iy, ix), z)
-    np.add.at(total, (iy, ix), 1); np.add.at(multi, (iy[nret > 1], ix[nret > 1]), 1)
-have = gn > 0
-ground = np.where(have, gsum / np.maximum(gn, 1), np.nan)
-ground = ground[tuple(ndimage.distance_transform_edt(~have, return_distances=False, return_indices=True))]
-ground = ndimage.gaussian_filter(ndimage.median_filter(ground, 5), 1.5)
-surf = np.where(np.isfinite(surf), surf, ground)
-Z0 = float(ground.min())
+def photo_mosaic(area, cfg, grid, rect):
+    """Crop the straight-down photo tiles to the chunk; returns the image and its extent (a0, b0, a1, b1)."""
+    a0, b0, a1, b1 = rect
+    L, P = grid["orthoTileM"], cfg["ortho"]["renderPx"]
+    i0, i1 = math.floor(a0 / L), math.floor(a1 / L)
+    j0, j1 = math.floor(b0 / L), math.floor(b1 / L)
+    mosaic = Image.new("RGB", ((i1 - i0 + 1) * P, (j1 - j0 + 1) * P), (128, 128, 128))
+    missing = []
+    for j in range(j0, j1 + 1):
+        for i in range(i0, i1 + 1):
+            p = area / "ortho" / f"{i}_{j}.png"
+            if not p.exists():
+                missing.append(p.name)
+                continue
+            mosaic.paste(Image.open(p).convert("RGB"), ((i - i0) * P, (j1 - j) * P))   # row 0 is the far edge
+    if missing and not os.environ.get("PLACEHOLDER_PHOTO"):      # PLACEHOLDER_PHOTO=1 tests geometry without photos
+        sys.exit(f"missing photo tiles: {' '.join(missing)} (run the ortho step)")
+    k = P / L
+    crop = (round((a0 - i0 * L) * k), round(((j1 + 1) * L - b1) * k), round((a1 - i0 * L) * k), round(((j1 + 1) * L - b0) * k))
+    im = mosaic.crop(crop)
+    cap = cfg["ortho"].get("maxTexturePx", 8192)
+    if max(im.size) > cap:
+        s = cap / max(im.size)
+        im = im.resize((max(1, round(im.width * s)), max(1, round(im.height * s))), Image.LANCZOS)
+    return im
 
-# ---- buildings --------------------------------------------------------------------------------
-nodes, ways = {}, []
-for e in ET.parse(AREA / "data" / "map.osm").getroot():
-    if e.tag == "node":
-        nodes[e.get("id")] = ((float(e.get("lon")) - LON0) * KX, (float(e.get("lat")) - LAT0) * KY)
-    elif e.tag == "way":
-        tags = {t.get("k"): t.get("v") for t in e.findall("tag")}
-        if "building" in tags:
-            ways.append(([n.get("ref") for n in e.findall("nd")], tags))
-box = shapely.box(-HALF + 2, -HALF + 2, HALF - 2, HALF - 2)
-yy, xx = np.mgrid[0:N, 0:N]
-cx, cy = xx.ravel() + 0.5 - HALF, yy.ravel() + 0.5 - HALF
-buildings, footprints = [], []
-for refs, tags in ways:
-    p = [nodes[r] for r in refs if r in nodes]
-    if len(p) < 4 or refs[0] != refs[-1]:
-        continue
-    poly = make_valid(Polygon(p)).intersection(box)
-    for part in (poly.geoms if hasattr(poly, "geoms") else [poly]):
-        if not isinstance(part, Polygon) or part.area < 12:
+
+def lidar_grids(F, paths, rect, W, H, datum):
+    """Per 1 m cell: mean ground height, highest return, returns, returns that were one of several, bridge-deck returns."""
+    a0, b0 = rect[0], rect[1]
+    n = W * H
+    gsum, gn = np.zeros(n), np.zeros(n)
+    surf = np.full(n, -np.inf)
+    total, multi, bridge = np.zeros(n), np.zeros(n), np.zeros(n)
+    for f in paths:
+        las = laspy.read(f)
+        c = np.asarray(las.classification)
+        keep = ~np.isin(c, SKIP_CLASSES)
+        if not keep.any():
             continue
-        part = part.simplify(0.2)
-        bx0, by0, bx1, by1 = part.bounds
-        sel = (cx >= bx0) & (cx <= bx1) & (cy >= by0) & (cy <= by1)
-        inside = np.zeros(N * N, dtype=bool)
-        inside[sel] = shapely.contains_xy(part, cx[sel], cy[sel])
-        if inside.sum() < 6:
+        a, b = F.ab_mercator(np.asarray(las.x)[keep], np.asarray(las.y)[keep])
+        ix, iy = np.floor(a - a0).astype(np.int64), np.floor(b - b0).astype(np.int64)
+        ok = (ix >= 0) & (ix < W) & (iy >= 0) & (iy < H)
+        if not ok.any():
             continue
-        m = inside.reshape(N, N)
-        base = float(np.percentile(ground[m], 5))
-        inner = ndimage.binary_erosion(m, iterations=2)
-        top = float(np.percentile(surf[inner if inner.sum() >= 6 else m], 75))
-        h = top - base
-        if h < 2.2:
-            h = 4.5 if tags.get("building") != "roof" else 4.0      # built after the survey, or too small to measure
-        buildings.append({"p": [[round(x, 2), round(y, 2)] for x, y in list(part.exterior.coords)[:-1]],
-                          "g": round(base - Z0, 2), "h": round(h, 2), "n": tags.get("name", "")})
-        footprints.append(part)
+        k = (iy * W + ix)[ok]
+        z = np.asarray(las.z, dtype=np.float64)[keep][ok] - datum
+        cc = c[keep][ok]
+        nret = np.asarray(las.number_of_returns)[keep][ok]
+        gr = cc == 2
+        gsum += np.bincount(k[gr], z[gr], n); gn += np.bincount(k[gr], minlength=n)
+        o = np.argsort(z)
+        surf[k[o]] = np.maximum(surf[k[o]], z[o])           # last write per cell is its highest point
+        total += np.bincount(k, minlength=n); multi += np.bincount(k[nret > 1], minlength=n)
+        bridge += np.bincount(k[cc == 17], minlength=n)
+    return [v.reshape(H, W) for v in (gsum, gn, surf, total, multi, bridge)]
 
-# ---- tree canopy and anything else standing up that has no footprint --------------------------
-mask = np.zeros(N * N, dtype=bool)
-if footprints:
-    mask = shapely.contains_xy(unary_union(footprints).buffer(2.0), cx, cy)
-above = np.where(mask.reshape(N, N), 0.0, surf - ground)
-above = ndimage.grey_closing(above, size=3)                      # fill single-cell gaps between returns
-above[above < 2.0] = 0.0
-above = np.clip(above, 0, 35)
-canopy = ndimage.gaussian_filter(above, 1.0)
-terrain = ground - Z0 + canopy
 
-scene = {
-    "half": HALF, "orthoHalf": round(ortho_half, 2), "n": N,
-    "z": base64.b64encode(np.round(terrain * 20).astype("<u2").tobytes()).decode(),      # 5 cm steps
-    "buildings": buildings, "view": A["view"],
-}
-(AREA / "scene.json").write_text(json.dumps(scene, separators=(",", ":")))
-print(f"photo {mosaic.size}, covers +/-{ortho_half:.0f} m; grid {N} x {N}; ground return in {have.mean():.0%} of cells; "
-      f"relief {ground.max() - Z0:.0f} m")
-print(f"buildings {len(buildings)}, heights {sorted(round(b['h']) for b in buildings)[::max(1, len(buildings) // 12)]}; "
-      f"cells raised as canopy {float((canopy > 2).mean()):.0%}")
+def rasterize(poly, W, H, a0, b0):
+    """Boolean mask of the 1 m cells whose centres fall inside poly (map-frame coordinates)."""
+    x0, y0, x1, y1 = poly.bounds
+    i0, i1 = max(0, int(x0 - a0)), min(W, int(math.ceil(x1 - a0)) + 1)
+    j0, j1 = max(0, int(y0 - b0)), min(H, int(math.ceil(y1 - b0)) + 1)
+    m = np.zeros((H, W), dtype=bool)
+    if i1 <= i0 or j1 <= j0:
+        return m
+    jj, ii = np.mgrid[j0:j1, i0:i1]
+    m[j0:j1, i0:i1] = shapely.contains_xy(poly, a0 + ii + 0.5, b0 + jj + 0.5)
+    return m
+
+
+def cells_to_polygon(mask, a0, b0):
+    jj, ii = np.nonzero(mask)
+    boxes = shapely.box(a0 + ii, b0 + jj, a0 + ii + 1, b0 + jj + 1)
+    poly = shapely.union_all(boxes)
+    rect = poly.minimum_rotated_rectangle
+    if poly.area > 0.75 * rect.area:                    # most buildings: a clean rectangle, not a staircase
+        return rect
+    return poly.buffer(1.0, join_style="mitre").buffer(-1.0, join_style="mitre").simplify(1.0)
+
+
+def main(area_arg, cid):
+    t0 = time.time()
+    area, cfg = load_area(area_arg)
+    F = Frame(cfg)
+    grid = load_grid(area)
+    ch = grid["chunks"][cid]
+    a0, b0, a1, b1 = ch["rect"]
+    W, H = int(round(a1 - a0)), int(round(b1 - b0))
+    a1, b1 = a0 + W, b0 + H
+    Oa, Ob = (a0 + a1) / 2, (b0 + b1) / 2
+    sc = cfg.get("scene", {})
+    out = area / "chunks" / cid
+    out.mkdir(parents=True, exist_ok=True)
+
+    # ---- photo ----------------------------------------------------------------------------------
+    photo = photo_mosaic(area, cfg, grid, (a0, b0, a1, b1))
+    photo.save(out / "photo.jpg", quality=92)
+
+    # ---- LiDAR ----------------------------------------------------------------------------------
+    keys = json.loads((out / "lidar.json").read_text())
+    paths = [area / "lidar" / "nodes" / f"{k}.laz" for k in keys]
+    gsum, gn, surf, total, multi, bridge = lidar_grids(F, paths, (a0, b0), W, H, F.datum)
+    have = gn > 0
+    if not have.any():
+        sys.exit("no ground returns in this chunk")
+    ground = np.where(have, gsum / np.maximum(gn, 1), np.nan)
+    ground = ground[tuple(ndimage.distance_transform_edt(~have, return_distances=False, return_indices=True))]
+    ground = ndimage.gaussian_filter(ndimage.median_filter(ground, 5), 1.5)
+    surf = np.where(np.isfinite(surf), surf, ground)
+    above_raw = np.clip(surf - ground, 0, None)
+    multi_frac = np.where(total > 0, multi / np.maximum(total, 1), 1.0)
+
+    # ---- mapped buildings -----------------------------------------------------------------------
+    lon0, lat0, lon1, lat1 = ch["bbox"]
+    feats = json.loads((area / "data" / "buildings.geojson").read_text())["features"]
+    clip = shapely.box(a0 + 2, b0 + 2, a1 - 2, b1 - 2)
+    buildings, footprints = [], []
+    for f in feats:
+        g = shape(f["geometry"])
+        x0, y0, x1, y1 = g.bounds
+        if x1 < lon0 or x0 > lon1 or y1 < lat0 or y0 > lat1:
+            continue
+        g = make_valid(F.ab_geom(g)).intersection(clip)
+        for part in (g.geoms if hasattr(g, "geoms") else [g]):
+            if not isinstance(part, Polygon) or part.area < 12:
+                continue
+            part = part.simplify(0.2)
+            m = rasterize(part, W, H, a0, b0)
+            if m.sum() < 6:
+                continue
+            base = float(np.percentile(ground[m], 5))
+            inner = ndimage.binary_erosion(m, iterations=2)
+            top = float(np.percentile(surf[inner if inner.sum() >= 6 else m], 75))
+            h, how = top - base, "lidar"
+            if h < 2.2:                                         # built after the survey, or too small to measure
+                p = f["properties"]
+                if p.get("height"):
+                    h, how = float(p["height"]), "tagged"
+                elif p.get("floors"):
+                    h, how = 3.2 * float(p["floors"]) + 1.0, "floors"
+                else:
+                    h, how = (4.0 if p.get("class") == "roof" else 4.5), "default"
+            buildings.append({"p": [[round(x - Oa, 2), round(y - Ob, 2)] for x, y in list(part.exterior.coords)[:-1]],
+                              "g": round(base, 2), "h": round(h, 2), "n": f["properties"].get("name", ""),
+                              "src": f["properties"].get("source", ""), "how": how})
+            footprints.append(part)
+    fp_mask = np.zeros((H, W), dtype=bool)
+    if footprints:
+        fp_mask = rasterize(shapely.union_all(footprints).buffer(2.0), W, H, a0, b0)
+    fp_core = np.zeros((H, W), dtype=bool)
+    if footprints:
+        fp_core = rasterize(shapely.union_all(footprints).buffer(0.5), W, H, a0, b0)
+
+    # ---- thin clutter: wires, sign gantries, poles ----------------------------------------------
+    # Close single-cell gaps between returns, then open with a window wider than a wire or gantry:
+    # anything narrower than the window in every direction drops out, while tree crowns stay.
+    above = np.where(fp_mask, 0.0, above_raw)
+    closed = ndimage.grey_closing(above, size=3)
+    k = max(1, int(round(sc.get("clutterOpeningM", 3))))
+    opened = ndimage.grey_opening(closed, size=k) if k > 1 else closed
+    clutter = (closed >= 2.0) & (opened < 2.0)
+
+    # ---- buildings the footprints miss ----------------------------------------------------------
+    # Roofs return one echo per pulse; tree crowns return several. Solid raised areas at least
+    # 3 m wide and 40 m2 that no footprint covers are treated as unmapped buildings.
+    solid = (opened >= 2.5) & (multi_frac < 0.25) & (total > 0)
+    solid = ndimage.binary_opening(solid, structure=np.ones((3, 3)))
+    covered_area = float(((above_raw >= 2.5) & (multi_frac < 0.25) & fp_core).sum())
+    deck = ndimage.binary_dilation(bridge > 0, iterations=3)          # bridges stay in the terrain, not as buildings
+    lab, nlab = ndimage.label(solid & ~fp_mask & ~deck)
+    found, found_area = [], 0
+    if nlab:
+        sizes = ndimage.sum(np.ones_like(lab), lab, index=np.arange(1, nlab + 1))
+        for idx in np.nonzero(sizes >= 40)[0] + 1:
+            m = lab == idx
+            h = float(np.percentile(surf[m], 75) - np.percentile(ground[m], 5))
+            if h < 2.5:
+                continue
+            found_area += int(m.sum())
+            found.append((m, h))
+    lidar_buildings = 0
+    if sc.get("lidarFootprints", True):
+        for m, h in found:
+            poly = cells_to_polygon(m, a0, b0)
+            for part in (poly.geoms if hasattr(poly, "geoms") else [poly]):
+                if not isinstance(part, Polygon) or part.area < 30:
+                    continue
+                pm = rasterize(part, W, H, a0, b0)
+                if pm.sum() < 6:
+                    continue
+                buildings.append({"p": [[round(x - Oa, 2), round(y - Ob, 2)] for x, y in list(part.exterior.coords)[:-1]],
+                                  "g": round(float(np.percentile(ground[pm], 5)), 2), "h": round(h, 2), "n": "",
+                                  "src": "LiDAR", "how": "lidar"})
+                lidar_buildings += 1
+                above[ndimage.binary_dilation(pm, iterations=2)] = 0.0
+        if found:
+            closed = ndimage.grey_closing(above, size=3)
+            opened = ndimage.grey_opening(closed, size=k) if k > 1 else closed
+
+    # ---- tree canopy and anything else standing up without a footprint --------------------------
+    canopy = np.where(opened < 2.0, 0.0, np.clip(opened, 0, 35))
+    canopy = ndimage.gaussian_filter(canopy, 1.0)
+    terrain = ground + canopy
+    z_off = math.floor(float(terrain.min())) - 1
+
+    scene = {
+        "w": W, "h": H, "photo": [-W / 2, -H / 2, W / 2, H / 2], "zOffset": z_off,
+        "z": base64.b64encode(np.round((terrain - z_off) * 20).astype("<u2").tobytes()).decode(),      # 5 cm steps
+        "buildings": buildings, "view": {"azimuthDeg": 0, "pitchDeg": cfg["view"]["pitchDeg"]},
+        "centre": [round(Oa, 3), round(Ob, 3)],
+    }
+    (out / "scene.json").write_text(json.dumps(scene, separators=(",", ":")))
+
+    vis = np.full((H, W, 3), 235, dtype=np.uint8)
+    vis[canopy > 2] = (120, 170, 110)
+    vis[clutter] = (220, 40, 200)
+    vis[fp_core] = (70, 110, 200)
+    for m, _ in found:
+        vis[m] = (220, 50, 40)
+    Image.fromarray(vis[::-1]).save(out / "coverage.png")          # flip so the far edge is at the top
+
+    tot = covered_area + found_area
+    by_src = {}
+    for b in buildings:
+        by_src[b["src"]] = by_src.get(b["src"], 0) + 1
+    stats = {
+        "chunk": cid, "size_m": [W, H], "photo_px": list(photo.size),
+        "photo_m_per_px": round(W / photo.width, 3), "lidar_nodes": len(paths),
+        "ground_return_cells": round(float(have.mean()), 3),
+        "relief_m": round(float(ground.max() - ground.min()), 1),
+        "buildings": len(buildings), "buildings_by_source": by_src,
+        "heights": {h: sum(b["how"] == h for b in buildings) for h in ("lidar", "tagged", "floors", "default")},
+        "footprint_coverage": round(covered_area / tot, 3) if tot else None,
+        "unmapped_building_m2": found_area, "lidar_buildings_added": lidar_buildings,
+        "canopy_cells": round(float((canopy > 2).mean()), 3), "clutter_cells_removed": int(clutter.sum()),
+        "seconds": round(time.time() - t0),
+    }
+    (out / "stats.json").write_text(json.dumps(stats, indent=1))
+    print(json.dumps(stats))
+
+
+if __name__ == "__main__":
+    main(sys.argv[1], sys.argv[2])

@@ -23,8 +23,8 @@ cranberry/data/
 cranberry/lidar/
 cranberry/ortho/
 cranberry/out/
-cranberry/out_model/
-cranberry/ortho.jpg
-cranberry/scene.json
 cranberry/*.log
 cranberry/bbox.txt
+cranberry/chunks/
+cranberry/runs/
+site/*/tiles/

@@ -1,8 +1,0 @@
-{
-  "name": "cranberry-ortho",
-  "origin": { "lat": 40.6855, "lon": -80.1040, "height": 330 },
-  "view": { "azimuthDeg": 0, "pitchDeg": 90 },
-  "grid": { "cols": 4, "rows": 4 },
-  "renderPx": 2048, "overlapPx": 0, "metersPerPx": 0.13, "drawPx": 2048,
-  "errorTarget": 2, "cameraDistance": 3000, "near": 100, "far": 6000
-}
