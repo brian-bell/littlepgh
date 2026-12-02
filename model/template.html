@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Little PGH Model</title>
+<meta name="description" content="A stylised 3D model of Pittsburgh around the Point, built from OpenStreetMap data.">
+<style>
+  :root { --bg: #e9e4d8; --ink: #23262b; --panel: rgba(255, 253, 247, .92); --line: rgba(35, 38, 43, .18); }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) { --bg: #1d2129; --ink: #eef0f3; --panel: rgba(32, 37, 46, .9); --line: rgba(255, 255, 255, .16); }
+  }
+  :root[data-theme="dark"] { --bg: #1d2129; --ink: #eef0f3; --panel: rgba(32, 37, 46, .9); --line: rgba(255, 255, 255, .16); }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--ink); font: 15px/1.4 system-ui, sans-serif; }
+  #map { position: fixed; inset: 0; touch-action: none; }
+  #map canvas { display: block; }
+  .panel { position: fixed; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; backdrop-filter: blur(6px); }
+  #title { top: 16px; left: 16px; padding: 10px 14px; max-width: calc(100vw - 32px); box-sizing: border-box; }
+  #title h1 { margin: 0; font-size: 18px; letter-spacing: .01em; }
+  #title p { margin: 2px 0 0; font-size: 12px; opacity: .72; }
+  #controls { left: 16px; bottom: 16px; padding: 10px 14px; display: flex; gap: 10px; align-items: center; max-width: calc(100vw - 32px); box-sizing: border-box; }
+  #controls label { font-size: 13px; white-space: nowrap; }
+  #time { width: min(40vw, 200px); }
+  #timeLabel { font-size: 13px; font-variant-numeric: tabular-nums; min-width: 62px; }
+  #reset { font: inherit; font-size: 13px; color: inherit; background: transparent; border: 1px solid var(--line); border-radius: 8px; padding: 5px 10px; cursor: pointer; }
+  #credit { right: 16px; top: 16px; padding: 6px 10px; font-size: 11px; opacity: .85; }
+  @media (max-width: 640px) { #credit { top: auto; bottom: 76px; left: 16px; right: auto; } }
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div id="title" class="panel"><h1>Little PGH</h1><p>Model built from map data · drag to pan, scroll to zoom, right-drag to rotate</p></div>
+<div id="controls" class="panel">
+  <label for="time">Time</label>
+  <input id="time" type="range" min="5" max="21" step="0.25" value="13.5" aria-label="Time of day">
+  <span id="timeLabel"></span>
+  <button id="reset" type="button">Reset view</button>
+</div>
+<div id="credit" class="panel">Map data © OpenStreetMap contributors</div>
+<script type="module">/*__BUNDLE__*/</script>
+</body>
+</html>

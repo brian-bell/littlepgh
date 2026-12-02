@@ -5,3 +5,26 @@ __pycache__/
 .venv/
 venv/
 .DS_Store
+
+# dependencies and build output
+node_modules/
+dist/
+site/openseadragon.min.js
+site/tiles/
+site/model.html
+model/artifact/
+model/scene.json
+
+# generated images and downloaded data (regenerate; see docs/HANDOFF.md)
+out/
+model/data/
+model/lidar/
+cranberry/data/
+cranberry/lidar/
+cranberry/ortho/
+cranberry/out/
+cranberry/out_model/
+cranberry/ortho.jpg
+cranberry/scene.json
+cranberry/*.log
+cranberry/bbox.txt

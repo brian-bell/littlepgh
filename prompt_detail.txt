@@ -1,0 +1,16 @@
+Repaint the first image as a richly detailed, hand-painted isometric city illustration, in exactly the rendering style of the second image.
+
+GEOMETRY (strict): the first image is a 3D scan seen from above at 45 degrees. Every building, street, bridge, path, tree, vehicle and shoreline stays at the same position, size, angle and height. Do not shift, crop or zoom the framing. Do not add, remove or move anything, and do not invent water, buildings or roads.
+
+STYLE (this matters most): copy the second image's technique, not a flat cartoon.
+- Linework: very thin, fine dark-brown outlines, about one pixel wide. No thick black contour lines anywhere.
+- Surfaces are textured, never flat fills: pavements show individual paving slabs and joints; asphalt has subtle grain, cracks and tyre wear; lawns show mottled grass with lighter and darker patches; roofs show panels, vents, parapets and stains.
+- Trees: dense crowns built from hundreds of small individual leaf clusters with dark gaps and highlights, visible trunks, soft cast shadows. Never smooth rounded blobs.
+- Buildings: every window drawn individually with frames, mullions and slightly varied glass tones; facades have shading gradients, floor lines and material texture; rooftop equipment is drawn in detail.
+- Cars: small, crisp and detailed with windows, wheels and highlights.
+- Light: warm midday sun, soft graded shadows, gentle ambient shading in corners. Rich, natural, slightly muted colours.
+- Detail density: as high as possible. At full zoom every square centimetre should contain drawn detail.
+
+Repair the scan's defects: melted trees become proper trees, blobby cars become neat cars, sagging walls become straight.
+
+No text, labels, borders, frames or watermarks. Fill the whole square edge to edge.
