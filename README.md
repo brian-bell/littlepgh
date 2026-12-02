@@ -4,7 +4,7 @@ LittlePGH is an illustrated, explorable map of Pittsburgh in the spirit of [smal
 
 ## Status
 
-Early experiments with AI tile rendering (Gemini image generation). Code is coming.
+Experimental pipelines, nothing deployed yet. See [docs/HANDOFF.md](docs/HANDOFF.md) for what exists and how to run it, and the open issues for the plans.
 
 ## API keys
 

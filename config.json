@@ -1,0 +1,14 @@
+{
+  "name": "littlepgh-point",
+  "origin": { "lat": 40.4418, "lon": -80.0095, "height": 190 },
+  "view": { "azimuthDeg": 70, "pitchDeg": 45 },
+  "grid": { "cols": 3, "rows": 3 },
+  "renderPx": 2048,
+  "overlapPx": 256,
+  "metersPerPx": 0.1,
+  "drawPx": 2880,
+  "errorTarget": 2,
+  "cameraDistance": 3000,
+  "near": 100,
+  "far": 6000
+}

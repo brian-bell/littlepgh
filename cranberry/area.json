@@ -1,0 +1,7 @@
+{
+  "name": "cranberry-test",
+  "origin": { "lat": 40.6855, "lon": -80.1040 },
+  "halfSize": 520,
+  "view": { "azimuthDeg": 70, "pitchDeg": 45 },
+  "metersPerPx": 0.15, "renderPx": 2048, "overlapPx": 256, "grid": { "cols": 3, "rows": 3 }
+}
