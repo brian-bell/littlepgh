@@ -62,8 +62,10 @@ Things to know:
 - `render.mjs` takes `CONFIG=<file>` and `OUTDIR=<folder>` to render other areas.
 - `stitch.py drawn` reads `out/drawn/` (the GPT Image 2 tiles). To stitch Nano Banana tiles, point
   it at `out/drawn_gemini/` or copy them across; this was not wired up.
-- `stitch.py depth` builds a depth mosaic. Decoding it gives height above the river for every pixel
-  (see `heights()` logic described in issue 1); this is the basis for hiding vehicles behind buildings.
+- `stitch.py depth` builds a depth mosaic. Each pixel packs the distance from the camera plane into
+  RGB: `d = near + (R*65536 + G*256 + B) / 16777215 * (far - near)`. With `sy` the pixel's screen
+  height in metres above the image centre and `p` the pitch, height is
+  `sy*cos(p) - (d - cameraDistance)*sin(p)`. This is the basis for hiding vehicles behind buildings.
 - Only the 9-tile test exists. There is no grid generator for a larger area, no water-tile skipping,
   no batch submission and no resume logic yet.
 
