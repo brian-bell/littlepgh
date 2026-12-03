@@ -1,5 +1,6 @@
-// Renders tiles of an area's textured 3D scene (see build_scene.py).
-//   node suburb/render_tiles.mjs <area folder> [r,c ...]     -> <area>/out_model/render/<r>_<c>.png
+// Renders one chunk's tiles from its textured 3D scene (see build_scene.py).
+//   node suburb/render_tiles.mjs <area folder> <chunk> [r_c ...]   -> <area>/out/render/<r>_<c>.png
+// Renders every tile of the chunk, or only the listed ones. Existing tiles are skipped.
 import { createRequire } from 'node:module';
 import http from 'node:http';
 import fs from 'node:fs';
@@ -10,12 +11,23 @@ const { chromium } = createRequire( import.meta.url )( 'playwright' );
 
 const HERE = path.dirname( fileURLToPath( import.meta.url ) );
 const AREA = path.resolve( process.argv[ 2 ] );
-const only = process.argv.length > 3 ? new Set( process.argv.slice( 3 ) ) : null;
+const CHUNK = process.argv[ 3 ];
+const only = process.argv.length > 4 ? new Set( process.argv.slice( 4 ) ) : null;
 const A = JSON.parse( fs.readFileSync( path.join( AREA, 'area.json' ), 'utf8' ) );
+const G = JSON.parse( fs.readFileSync( path.join( AREA, 'grid.json' ), 'utf8' ) );
+const DIR = path.join( AREA, 'chunks', CHUNK );
+const S = JSON.parse( fs.readFileSync( path.join( DIR, 'scene.json' ), 'utf8' ) );
+
+const byName = new Map( G.tiles.map( t => [ `${ t.r }_${ t.c }`, t ] ) );
+const todo = G.chunks[ CHUNK ].tiles
+	.filter( n => ! only || only.has( n ) )
+	.map( n => ( { name: n, ...byName.get( n ), file: path.join( AREA, 'out', 'render', `${ n }.png` ) } ) )
+	.filter( t => ! fs.existsSync( t.file ) );
+if ( ! todo.length ) { console.log( 'nothing to render' ); process.exit( 0 ); }
 
 const bundle = path.join( HERE, '..', 'dist', 'suburb-render-page.js' );
 await build( { entryPoints: [ path.join( HERE, 'render-page.js' ) ], bundle: true, format: 'esm', outfile: bundle, logLevel: 'warning' } );
-const files = { '/page.js': [ bundle, 'text/javascript' ], '/scene.json': [ path.join( AREA, 'scene.json' ), 'application/json' ], '/ortho.jpg': [ path.join( AREA, 'ortho.jpg' ), 'image/jpeg' ] };
+const files = { '/page.js': [ bundle, 'text/javascript' ], '/scene.json': [ path.join( DIR, 'scene.json' ), 'application/json' ], '/photo.jpg': [ path.join( DIR, 'photo.jpg' ), 'image/jpeg' ] };
 const server = http.createServer( ( req, res ) => {
 
 	const u = new URL( req.url, 'http://x' ).pathname;
@@ -33,19 +45,19 @@ await page.goto( `http://127.0.0.1:${ server.address().port }/` );
 await page.waitForFunction( 'window.sceneReady === true' );
 console.log( 'scene', JSON.stringify( await page.evaluate( () => window.initScene() ) ) );
 
-const { renderPx, overlapPx, metersPerPx, grid } = A;
-const stepPx = renderPx - overlapPx;
-const totalW = stepPx * ( grid.cols - 1 ) + renderPx, totalH = stepPx * ( grid.rows - 1 ) + renderPx;
-for ( let r = 0; r < grid.rows; r ++ ) for ( let c = 0; c < grid.cols; c ++ ) {
+// The scene is centred on the chunk: shift each tile's screen position by the centre's.
+const { renderPx, metersPerPx } = A;
+const sinp = Math.sin( A.view.pitchDeg * Math.PI / 180 );
+const [ Oa, Ob ] = S.centre;
+for ( const t of todo ) {
 
-	if ( only && ! only.has( `${ r },${ c }` ) ) continue;
-	const sx = ( c * stepPx + renderPx / 2 - totalW / 2 ) * metersPerPx;
-	const sy = - ( r * stepPx + renderPx / 2 - totalH / 2 ) * metersPerPx;
-	const url = await page.evaluate( a => window.renderView( a ), { sx, sy, widthM: renderPx * metersPerPx, heightM: renderPx * metersPerPx, pxW: renderPx, pxH: renderPx } );
-	const file = path.join( AREA, 'out_model', 'render', `${ r }_${ c }.png` );
-	fs.mkdirSync( path.dirname( file ), { recursive: true } );
-	fs.writeFileSync( file, Buffer.from( url.split( ',' )[ 1 ], 'base64' ) );
-	console.log( 'tile', `${ r },${ c }` );
+	const url = await page.evaluate( a => window.renderView( a ), {
+		sx: t.sx - Oa, sy: t.sy - Ob * sinp, widthM: renderPx * metersPerPx, heightM: renderPx * metersPerPx, pxW: renderPx, pxH: renderPx,
+	} );
+	fs.mkdirSync( path.dirname( t.file ), { recursive: true } );
+	fs.writeFileSync( t.file + '.part', Buffer.from( url.split( ',' )[ 1 ], 'base64' ) );
+	fs.renameSync( t.file + '.part', t.file );
+	console.log( 'tile', t.name );
 
 }
 await browser.close();
