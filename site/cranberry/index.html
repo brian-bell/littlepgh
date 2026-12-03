@@ -34,12 +34,16 @@
 <script src="../openseadragon.min.js"></script>
 <script>
 (async function () {
-  const has = async name => (await fetch('tiles/' + name + '.dzi', { method: 'HEAD' }).catch(() => ({ ok: false }))).ok;
+  // Servers with "clean URLs" (npx serve) drop the trailing slash, so /cranberry/ arrives as /cranberry
+  // and relative paths would point at the site root. Resolve the tiles against this page's folder.
+  const path = location.pathname;
+  const T = (path.endsWith('/') || /\.html?$/.test(path) ? '' : path.split('/').pop() + '/') + 'tiles/';
+  const has = async name => (await fetch(T + name + '.dzi', { method: 'HEAD' }).catch(() => ({ ok: false }))).ok;
   const [render, drawn] = await Promise.all([has('render'), has('drawn')]);
   if (!render && !drawn) { document.getElementById('empty').style.display = 'grid'; return; }
   const sources = [];
-  if (render) sources.push('tiles/render.dzi');
-  if (drawn) sources.push('tiles/drawn.dzi');
+  if (render) sources.push(T + 'render.dzi');
+  if (drawn) sources.push(T + 'drawn.dzi');
   const viewer = OpenSeadragon({
     id: 'map', tileSources: sources, collectionMode: false, showNavigationControl: false,
     maxZoomPixelRatio: 2, visibilityRatio: 0.6, animationTime: 0.6, gestureSettingsMouse: { clickToZoom: false },
