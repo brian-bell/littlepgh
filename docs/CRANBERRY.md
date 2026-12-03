@@ -48,6 +48,16 @@ Add roughly 20% for redraws. There are more photo tiles than the plan's estimate
 chunk's scene reaches past its tiles to cover the township's 290–460 m range of ground, tree and roof
 heights, and edge tiles reach outside the boundary.
 
+## Phase 1 results (2026-12-02)
+
+Run on a Mac with the keys in `.env` (`set -a; . ./.env; set +a` before the paid steps):
+
+- 140 photo tiles, all loaded on the first pass; 18 scenes; 56 renders.
+- 56 drawings: 2 interactive (about 27 s each, 3,780 image output tokens, about $0.12) and 54 through
+  four batch jobs, which all finished within 30 minutes with no failed tiles.
+- Footprints cover 96–100% of the LiDAR's building area in every chunk; 83 LiDAR boxes were added.
+- The stitched drawing is 36,352 × 29,184 px, 187 MB of pyramid tiles.
+
 ## How it fits together
 
 **One map frame.** Everything is placed in an east-north-up frame at the township centre, the same
@@ -110,5 +120,5 @@ again (`draw_batch.py submit` only sends tiles that have no drawing), or redraw 
   a third more for the upper levels, about 10,500 files and 3 GB. That fits Cloudflare Pages' 20,000
   file limit but is close enough that R2 may be the safer home.
 - **Terms.** The Google Map Tiles API terms for using the imagery as a texture have not been reviewed.
-- **Batch API.** `draw_batch.py` follows Google's documented request and response shapes but has not
-  been run against the live API; try `--per-batch 2 --limit 2` first.
+- **Batch discount.** The batch jobs ran fine; check the Gemini billing page to confirm they were
+  charged at the batch rate.

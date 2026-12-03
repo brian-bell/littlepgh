@@ -9,8 +9,8 @@ per --per-batch tiles. Jobs are recorded in <area>/runs/batches.json, so status 
 run from a later session. Tiles already drawn or already in a pending job are not submitted again.
 Batch jobs usually finish within hours and are guaranteed within 24 hours.
 
-Untested against the live API: the request and response shapes follow Google's Batch API docs
-(ai.google.dev/gemini-api/docs/batch-mode). Try a small --per-batch first.
+Request and response shapes follow Google's Batch API docs (ai.google.dev/gemini-api/docs/batch-mode).
+Used for Cranberry Phase 1: four jobs of 2 to 25 tiles all finished within 30 minutes.
 Auth: GEMINI_API_KEY, or a proxy that injects x-goog-api-key.
 """
 import argparse, json, os, sys, time, urllib.request, urllib.error
