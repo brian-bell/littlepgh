@@ -10,7 +10,8 @@ run from a later session. Tiles already drawn or already in a pending job are no
 Batch jobs usually finish within hours and are guaranteed within 24 hours.
 
 Request and response shapes follow Google's Batch API docs (ai.google.dev/gemini-api/docs/batch-mode).
-Used for Cranberry Phase 1: four jobs of 2 to 25 tiles all finished within 30 minutes.
+Used for all of Cranberry Township. If the account runs out of credit, jobs still end as SUCCEEDED but
+collect reports tiles refused with "Precondition check failed"; top up and run submit again.
 Auth: GEMINI_API_KEY, or a proxy that injects x-goog-api-key.
 """
 import argparse, json, os, sys, time, urllib.request, urllib.error

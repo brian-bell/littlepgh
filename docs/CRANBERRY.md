@@ -5,6 +5,11 @@ has no real 3D model there, so each tile is rendered from a 3D model we build ou
 redrawn by Nano Banana 2.1 in the Pittsburgh style. The plan is in
 [issue #2](https://github.com/brian-bell/littlepgh/issues/2).
 
+**Status:** the whole township is drawn and stitched (645 of 645 tiles, finished 2026-12-03). The map
+is not hosted yet, and the drawings and stitched tiles exist only on the machine that made them.
+
+![The drawn township](samples/cranberry_township_drawn.jpg)
+
 ## Quick start
 
 ```bash
@@ -57,6 +62,60 @@ Run on a Mac with the keys in `.env` (`set -a; . ./.env; set +a` before the paid
   four batch jobs, which all finished within 30 minutes with no failed tiles.
 - Footprints cover 96–100% of the LiDAR's building area in every chunk; 83 LiDAR boxes were added.
 - The stitched drawing is 36,352 × 29,184 px, 187 MB of pyramid tiles.
+
+## Whole-township results (2026-12-03)
+
+Run on the same Mac, without `--region`:
+
+- **Photo tiles:** all 1,061 loaded.
+- **Scenes and renders:** 178 scenes and 645 renders, no failures. Footprints cover a median 99% of
+  the LiDAR's building area per chunk. The weakest are `4_3` (36%), `4_16` (80%) and `3_3` (81%);
+  buildings found only in the LiDAR are drawn as boxes there.
+- **Drawings:** 645 of 645 with Nano Banana 2.1, 643 of them through the Batch API. Commercial and
+  housing areas are all at 15 cm per pixel.
+- **Stitched drawing:** 136,704 × 93,696 px, 11,005 files, 2.05 GB. The render layer behind the
+  slider is half that size each way: 2,875 files, 0.68 GB.
+- **Gaps in the outline:** the notches near the right edge of the picture are outside the township
+  boundary. They are not missing tiles.
+
+Time for the steps that ran in one go: LiDAR 20 minutes, scenes 12, renders 8, each stitch 19. The
+photo tiles took most of the evening. Disk use under `cranberry/` and `site/cranberry/tiles/` is about
+33 GB: photos 8.2, renders and drawings 17, LiDAR 3.2, chunks 1.6, stitched tiles 2.6.
+
+**When the Gemini credits run out.** Batch jobs still end as `BATCH_STATE_SUCCEEDED`, but `collect`
+lists tiles refused with "Precondition check failed". This happened twice: 388 of 589 tiles were
+refused, then 66 of those 388 on the second try. After topping up, run `submit` again; it sends only
+tiles with no drawing. All of them drew in the end.
+
+**Cost.** The Gemini spend seen just after Phase 1 was about $1.46 for 56 tiles, or $0.03 a tile. That
+is below even the half-price batch estimate, and billing may have been lagging. The total for the
+township was not recorded.
+
+## Nano Banana 3 test (2026-12-09)
+
+Four tiles were redrawn with `gemini-nano-banana-3`, using the same prompt, style reference and 4K
+size: `14_28` and `14_29` (commercial), `14_15` and `15_15` (housing).
+
+- **Sharper up close.** Storefronts, windows, rooftop units and houses have more real detail.
+- **Strays from the style.** Lines are thinner and patchier, trees and car parks look like painted
+  photos, and `14_29` has smeared patches along the road. Mixed with the 2.1 tiles it would leave a
+  visible seam.
+- **Costs about the same:** $0.12 to $0.14 a tile at the standard rate, against about $0.12 for 2.1.
+  Both models also bill "thinking" tokens: 562 to 2,637 a tile here, and about 670 on average in the
+  township's 2.1 batch drawings.
+
+The township map stays on 2.1. A stricter prompt or a Nano Banana 3 style reference has not been tried.
+
+- [Side by side, 2.1 left and 3 right](samples/cranberry_nano-banana-3_sheet.jpg)
+- [Close-ups of `14_28` and `14_15`](samples/cranberry_nano-banana-3_detail.jpg)
+
+To repeat it without touching the map's drawings:
+
+```bash
+python3 draw_gemini.py --render-dir cranberry/out/render --out-dir cranberry/out/drawn_nb3 \
+  --ref-image docs/samples/point_nano-banana-2.1.jpg --model gemini-nano-banana-3 --size 4K \
+  14_28 14_29 14_15 15_15
+```
 
 ## How it fits together
 
@@ -114,11 +173,12 @@ again (`draw_batch.py submit` only sends tiles that have no drawing), or redraw 
 
 ## Open questions
 
-- **Final scale.** 15 cm per pixel was chosen on a commercial tile; check a residential tile once the
-  photos exist.
-- **Hosting.** At 4K drawings and 1024 px pyramid tiles, the township is roughly 8,000 base tiles plus
-  a third more for the upper levels, about 10,500 files and 3 GB. That fits Cloudflare Pages' 20,000
-  file limit but is close enough that R2 may be the safer home.
+- **Hosting.** Both layers together are 13,880 files and 2.7 GB, and no file is over 0.5 MB. That fits
+  Cloudflare Pages' [limits](https://developers.cloudflare.com/pages/platform/limits/) (20,000 files on
+  the free plan, 100,000 on paid plans, 25 MiB a file). R2 is the alternative. Not decided.
+- **Redraw pass.** Colour shifts between some neighbouring tiles, most visibly brown or dark patches of
+  woodland in the lower half of the overview. No tiles have been redrawn for looks yet.
+- **Backup.** The drawings and photo tiles cost money to remake, and they are not in git.
 - **Terms.** The Google Map Tiles API terms for using the imagery as a texture have not been reviewed.
-- **Batch discount.** The batch jobs ran fine; check the Gemini billing page to confirm they were
-  charged at the batch rate.
+- **Batch discount.** The spend seen after Phase 1 fits a discount, but check the Gemini billing page
+  for the township total to confirm the rate.
