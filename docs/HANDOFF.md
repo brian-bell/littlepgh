@@ -5,13 +5,16 @@ This document is for whoever picks the work up next. The plans are in the two is
 - Pittsburgh: https://github.com/brian-bell/littlepgh/issues/1
 - Cranberry Township: https://github.com/brian-bell/littlepgh/issues/2
 
-Everything here was built and run as experiments. Nothing is deployed, and no generated tiles or
-downloaded data are committed; the commands below regenerate them.
+Cranberry Township is fully drawn (645 tiles, 2026-12-03) but not hosted. Pittsburgh is still a 9-tile
+experiment. Nothing is deployed, and no generated tiles or downloaded data are committed; the commands
+below regenerate them, though redrawing costs money.
 
 ## Decisions made
 
 - **Image model:** Nano Banana 2.1 (`gemini-nano-banana-2.1`), 4K output, original short prompt
-  (`PROMPT` in `draw.py`), with one already-drawn tile as the style reference.
+  (`PROMPT` in `draw.py`), with one already-drawn tile as the style reference. Nano Banana 3 was
+  tested on four Cranberry tiles and strays from this style; see
+  [the results](CRANBERRY.md#nano-banana-3-test-2026-12-09).
 - **Site:** littlepgh.com on Cloudflare. Cranberry Township is a separate page.
 - **Cranberry is drawn from our own 3D model**, because Google has no real 3D model there.
 
@@ -114,11 +117,12 @@ Overture Maps, and stitches straight into a deep-zoom pyramid for `site/cranberr
 |---|---|---|
 | GPT Image 2, high, 2880 px | $0.74 | Measured from 8 tiles; richest detail |
 | Nano Banana 2.1, 4K | about $0.12 | From reported token counts (3,780 image tokens) and published rates |
+| Nano Banana 3, 4K | $0.12 to $0.14 | From reported token counts on 4 tiles; sharper, but strays from the style |
 | Nano Banana Pro, 4K | about $0.24 | Same look as 2.1 |
 
-Batch mode is reported to halve all of these. Both providers' batch endpoints accept these models,
-but no batch job has been run, so the discount is unverified. Sample outputs are in
-`docs/samples/`.
+Batch mode is reported to halve all of these. Cranberry was drawn with Nano Banana 2.1 in batch mode;
+the spend seen after its first 56 tiles was about $0.03 a tile, but the final bill has not been
+checked. No OpenAI batch job has been run. Sample outputs are in `docs/samples/`.
 
 ## Data sources and terms
 
@@ -130,7 +134,9 @@ but no batch job has been run, so the discount is unverified. Sample outputs are
 
 ## Suggested next steps
 
-1. Run Cranberry Phase 1 (`docs/CRANBERRY.md`); it needs the Google and Gemini keys.
-2. Wire `stitch.py` to configurable folders, or move Pittsburgh onto `suburb/pyramid.py`.
-3. Reuse the Cranberry grid and runner ideas for Pittsburgh, adding all-water tile skipping.
-4. Fix river colour for Pittsburgh, then draw downtown outward from the Point.
+1. Back up the Cranberry drawings (`cranberry/out/drawn/`), which exist on one machine only.
+2. Review the Cranberry map and redraw weak tiles, then choose hosting (R2 or Pages), review the Map
+   Tiles terms and publish littlepgh.com/cranberry.
+3. Wire `stitch.py` to configurable folders, or move Pittsburgh onto `suburb/pyramid.py`.
+4. Reuse the Cranberry grid and runner ideas for Pittsburgh, adding all-water tile skipping.
+5. Fix river colour for Pittsburgh, then draw downtown outward from the Point.
